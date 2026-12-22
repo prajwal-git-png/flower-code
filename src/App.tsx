@@ -1,31 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Play, Square } from 'lucide-react';
-import { AboutView } from './components/AboutView';
-import { CollectionView } from './components/CollectionView';
-import { EnsembleStage } from './components/EnsembleStage';
-import type { FlowerCanvasHandle } from './components/FlowerCanvas';
-import { InstrumentView } from './components/InstrumentView';
+import { Download, Play, RotateCcw, Shuffle, SlidersHorizontal, Square, X } from 'lucide-react';
+import { AsciiFlowerStage, type AsciiFlowerStageHandle } from './components/AsciiFlowerStage';
+import type { SymbolSetId } from './engine/asciiFont';
 import { audioEngine } from './engine/audio';
 import { composeSeedMelody } from './engine/music';
 import { formatSeed, randomSeed } from './engine/rng';
 import {
   PALETTES,
+  PALETTE_LIST,
   SPECIES,
+  SPECIES_LIST,
   type PaletteId,
-  type RenderStyle,
   type SpeciesId,
 } from './engine/species';
-import type { AppView, EnsembleSlot, SavedSpecimen } from './types/specimen';
-
-const SAVED_STORAGE_KEY = 'glyphora_saved_specimens_v1';
-const ENSEMBLE_STORAGE_KEY = 'glyphora_ensemble_v1';
-
-const DEFAULT_ENSEMBLE: EnsembleSlot[] = [
-  { id: 'slot-1', species: 'rose', palette: 'vermilion', seed: 4821, muted: false },
-  { id: 'slot-2', species: 'lotus', palette: 'jade', seed: 1904, muted: false },
-  { id: 'slot-3', species: 'orchid', palette: 'twilight', seed: 6273, muted: false },
-  { id: 'slot-4', species: 'passion', palette: 'ochre', seed: 3512, muted: true },
-];
+import type { DensityPreset } from './engine/webglAsciiRenderer';
 
 const KEY_TO_NOTE: Record<string, number> = {
   a: 0,
@@ -46,17 +34,26 @@ const KEY_TO_NOTE: Record<string, number> = {
   '8': 7,
 };
 
+const SHORT_NAMES: Record<SpeciesId, string> = {
+  rose: 'Rose',
+  lotus: 'Lotus',
+  orchid: 'Orchid',
+  passion: 'Passion',
+  sunflower: 'Sunflower',
+  iris: 'Iris',
+  dahlia: 'Dahlia',
+  lily: 'Lily',
+};
+
 function parseInitialHash(): {
   species: SpeciesId;
   palette: PaletteId;
   seed: number;
-  style: RenderStyle;
 } {
   const fallback = {
     species: 'rose' as SpeciesId,
     palette: 'vermilion' as PaletteId,
     seed: SPECIES.rose.defaultSeed,
-    style: 'glyphs' as RenderStyle,
   };
   try {
     const hash = window.location.hash.replace(/^#/, '');
@@ -65,12 +62,10 @@ function parseInitialHash(): {
     const sp = params.get('s') as SpeciesId | null;
     const pal = params.get('p') as PaletteId | null;
     const sd = Number(params.get('seed'));
-    const st = params.get('style') as RenderStyle | null;
     return {
       species: sp && sp in SPECIES ? sp : fallback.species,
       palette: pal && pal in PALETTES ? pal : fallback.palette,
       seed: Number.isFinite(sd) && sd > 0 && sd < 10000 ? Math.floor(sd) : fallback.seed,
-      style: st === 'glyphs' || st === 'hybrid' || st === 'botanical' ? st : fallback.style,
     };
   } catch {
     return fallback;
@@ -79,44 +74,24 @@ function parseInitialHash(): {
 
 export default function App() {
   const initial = useMemo(() => parseInitialHash(), []);
-  const [view, setView] = useState<AppView>('instrument');
   const [species, setSpecies] = useState<SpeciesId>(initial.species);
   const [paletteId, setPaletteId] = useState<PaletteId>(initial.palette);
   const [seed, setSeed] = useState<number>(initial.seed);
-  const [style, setStyle] = useState<RenderStyle>(initial.style);
+  const [symbolSet, setSymbolSet] = useState<SymbolSetId>('symbols');
+  const [density, setDensity] = useState<DensityPreset>('medium');
   const [bpm, setBpm] = useState<number>(SPECIES[initial.species].baseBpm);
   const [reverb, setReverb] = useState<number>(0.42);
   const [muted, setMuted] = useState<boolean>(false);
-  const [hoverPlay, setHoverPlay] = useState<boolean>(false);
+  const [hoverPlay, setHoverPlay] = useState<boolean>(true);
+  const [showReticle, setShowReticle] = useState<boolean>(true);
+  const [autoOrbit, setAutoOrbit] = useState<boolean>(true);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [activeStep, setActiveStep] = useState<number>(0);
-  const [lastNoteIdx, setLastNoteIdx] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState<boolean>(false);
+  const [notePulse, setNotePulse] = useState<number>(0);
 
-  const [savedSpecimens, setSavedSpecimens] = useState<SavedSpecimen[]>(() => {
-    try {
-      const raw = localStorage.getItem(SAVED_STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [ensembleSlots, setEnsembleSlots] = useState<EnsembleSlot[]>(() => {
-    try {
-      const raw = localStorage.getItem(ENSEMBLE_STORAGE_KEY);
-      if (!raw) return DEFAULT_ENSEMBLE;
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_ENSEMBLE;
-    } catch {
-      return DEFAULT_ENSEMBLE;
-    }
-  });
-
-  const canvasRef = useRef<FlowerCanvasHandle | null>(null);
-  const melodyTimerRef = useRef<number | null>(null);
-  const stepCounterRef = useRef<number>(0);
+  const stageRef = useRef<AsciiFlowerStageHandle | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const stepRef = useRef<number>(0);
 
   const palette = PALETTES[paletteId];
   const isLight = palette.mode === 'light';
@@ -127,24 +102,6 @@ export default function App() {
     [seed, speciesCfg.noteCount]
   );
 
-  // Persist saved specimens & ensemble
-  useEffect(() => {
-    try {
-      localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(savedSpecimens));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [savedSpecimens]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(ENSEMBLE_STORAGE_KEY, JSON.stringify(ensembleSlots));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [ensembleSlots]);
-
-  // Sync light/dark class on <html> cleanly with palette mode
   useEffect(() => {
     const root = document.documentElement;
     if (isLight) {
@@ -154,7 +111,6 @@ export default function App() {
     }
   }, [isLight]);
 
-  // Keep audio engine parameters synced
   useEffect(() => {
     audioEngine.setReverb(reverb);
   }, [reverb]);
@@ -163,65 +119,54 @@ export default function App() {
     audioEngine.setMuted(muted);
   }, [muted]);
 
-  // Sync URL hash for effortless sharing & reload persistence
   useEffect(() => {
     const params = new URLSearchParams({
       s: species,
       p: paletteId,
       seed: String(seed),
-      style,
     });
     window.history.replaceState(null, '', `#${params.toString()}`);
-  }, [species, paletteId, seed, style]);
+  }, [species, paletteId, seed]);
 
-  // Seed melody auto-player
+  // Seed melody sequencer
   useEffect(() => {
-    if (melodyTimerRef.current !== null) {
-      window.clearInterval(melodyTimerRef.current);
-      melodyTimerRef.current = null;
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
     }
-    if (!isPlaying || view !== 'instrument') return;
+    if (!isPlaying) return;
 
     audioEngine.unlock();
     const stepMs = (60 / bpm / 2) * 1000;
 
     const tick = () => {
-      const idx = stepCounterRef.current % melody.length;
-      setActiveStep(idx);
+      const idx = stepRef.current % melody.length;
       const step = melody[idx];
       if (step && step.noteIndex !== null) {
-        canvasRef.current?.pluckNote(
+        stageRef.current?.pluckNote(
           step.noteIndex,
           step.velocity,
           (stepMs / 1000) * step.durationSteps
         );
       }
-      stepCounterRef.current = (idx + 1) % melody.length;
+      stepRef.current = (idx + 1) % melody.length;
     };
 
     tick();
-    melodyTimerRef.current = window.setInterval(tick, stepMs);
+    timerRef.current = window.setInterval(tick, stepMs);
     return () => {
-      if (melodyTimerRef.current !== null) {
-        window.clearInterval(melodyTimerRef.current);
-        melodyTimerRef.current = null;
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
       }
     };
-  }, [isPlaying, bpm, melody, view]);
+  }, [isPlaying, bpm, melody]);
 
-  const handleNotePlay = useCallback((idx: number) => {
-    setLastNoteIdx(idx);
-    window.setTimeout(() => {
-      setLastNoteIdx((prev) => (prev === idx ? null : prev));
-    }, 260);
+  const handleNotePlay = useCallback(() => {
+    setNotePulse((n) => (n + 1) % 1000);
   }, []);
 
-  const handleManualKeyPluck = useCallback((idx: number) => {
-    audioEngine.unlock();
-    canvasRef.current?.pluckNote(idx, 0.82);
-  }, []);
-
-  // Keyboard play shortcuts (A-K / 1-8, Space toggle play, R new seed)
+  // Keyboard shortcuts: Space (play/stop), R (new seed), A-K / 1-8 (notes), Esc (close popover)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -229,25 +174,28 @@ export default function App() {
       if (e.repeat) return;
 
       const key = e.key.toLowerCase();
-      if (key === ' ') {
-        e.preventDefault();
-        if (view === 'instrument') {
-          audioEngine.unlock();
-          setIsPlaying((p) => !p);
-        }
+      if (key === 'escape') {
+        setMenuOpen(false);
         return;
       }
-      if (key === 'r' && view === 'instrument') {
+      if (key === ' ') {
+        e.preventDefault();
+        audioEngine.unlock();
+        setIsPlaying((p) => !p);
+        return;
+      }
+      if (key === 'r') {
         setSeed(randomSeed());
         return;
       }
-      if (view === 'instrument' && key in KEY_TO_NOTE) {
-        handleManualKeyPluck(KEY_TO_NOTE[key]);
+      if (key in KEY_TO_NOTE) {
+        audioEngine.unlock();
+        stageRef.current?.pluckNote(KEY_TO_NOTE[key], 0.8);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [view, handleManualKeyPluck]);
+  }, []);
 
   const handleSelectSpecies = (nextId: SpeciesId) => {
     setSpecies(nextId);
@@ -255,251 +203,305 @@ export default function App() {
     setPaletteId(sp.defaultPalette);
     setSeed(sp.defaultSeed);
     setBpm(sp.baseBpm);
-    stepCounterRef.current = 0;
+    stepRef.current = 0;
   };
 
-  const handleOpenSpecimen = (
-    sp: SpeciesId,
-    pal: PaletteId,
-    sd: number,
-    st?: RenderStyle
-  ) => {
-    setSpecies(sp);
-    setPaletteId(pal);
-    setSeed(sd);
-    if (st) setStyle(st);
-    setBpm(SPECIES[sp].baseBpm);
-    stepCounterRef.current = 0;
-    setView('instrument');
-  };
-
-  const handleSaveSpecimen = () => {
-    const id = `${species}-${paletteId}-${seed}`;
-    setSavedSpecimens((prev) => {
-      if (prev.some((item) => item.id === id)) return prev;
-      return [
-        {
-          id,
-          species,
-          palette: paletteId,
-          style,
-          seed,
-          label: `${SPECIES[species].name} ${formatSeed(seed)}`,
-          createdAt: Date.now(),
-        },
-        ...prev,
-      ];
-    });
-  };
-
-  const handleAddToEnsemble = (sp: SpeciesId, pal: PaletteId, sd: number) => {
-    setEnsembleSlots((prev) => {
-      // Replace a muted slot first, else rotate the last slot
-      const mutedIdx = prev.findIndex((s) => s.muted);
-      const targetIdx = mutedIdx >= 0 ? mutedIdx : prev.length - 1;
-      return prev.map((slot, i) =>
-        i === targetIdx ? { ...slot, species: sp, palette: pal, seed: sd, muted: false } : slot
-      );
-    });
-  };
-
-  const handleShareLink = () => {
-    const url = window.location.href;
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(url);
-    }
-  };
-
-  const togglePlayHeader = () => {
-    audioEngine.unlock();
-    if (view !== 'instrument') {
-      setView('instrument');
-      setIsPlaying(true);
-    } else {
-      setIsPlaying((p) => !p);
-    }
-  };
-
-  const borderClass = isLight ? 'border-[#1d1a16]/12' : 'border-[#f2ede4]/10';
-  const mutedText = isLight ? 'text-[#665e54]' : 'text-[#a39b91]';
-  const strongText = isLight ? 'text-[#1d1a16]' : 'text-[#f2ede4]';
-  const hoverStrongText = isLight ? 'hover:text-[#1d1a16]' : 'hover:text-[#f2ede4]';
-
-  const navItems: Array<{ id: AppView; label: string }> = [
-    { id: 'instrument', label: 'Instrument' },
-    { id: 'collection', label: 'Collection' },
-    { id: 'ensemble', label: 'Ensemble' },
-    { id: 'about', label: 'About' },
-  ];
+  const fg = isLight ? 'text-[#1c1816]' : 'text-[#f2eee7]';
+  const fgMuted = isLight ? 'text-[#1c1816]/45' : 'text-[#f2eee7]/42';
+  const fgHover = isLight ? 'hover:text-[#1c1816]' : 'hover:text-[#f2eee7]';
+  const panelBg = isLight
+    ? 'bg-[#f4f0e7]/85 border-[#1c1816]/12'
+    : 'bg-[#08090d]/82 border-[#f2eee7]/12';
+  const chipOff = isLight
+    ? 'text-[#1c1816]/60 hover:text-[#1c1816] border-[#1c1816]/12'
+    : 'text-[#f2eee7]/55 hover:text-[#f2eee7] border-[#f2eee7]/12';
+  const chipOn = isLight
+    ? 'bg-[#1c1816] text-[#f4f0e7] border-[#1c1816]'
+    : 'bg-[#f2eee7] text-[#08090d] border-[#f2eee7]';
 
   return (
     <div
-      className="min-h-screen flex flex-col transition-colors duration-300"
-      style={{
-        backgroundColor: palette.bg,
-        color: palette.ink,
-      }}
+      className="fixed inset-0 w-screen h-screen overflow-hidden"
+      style={{ backgroundColor: isLight ? '#ece7da' : '#020205' }}
     >
-      {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
-      <header
-        className={`sticky top-0 z-40 border-b ${borderClass} backdrop-blur-md transition-colors duration-300`}
-        style={{
-          backgroundColor: isLight ? 'rgba(244, 240, 231, 0.88)' : 'rgba(11, 10, 12, 0.84)',
-        }}
-      >
-        <div className="max-w-[1420px] mx-auto px-5 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line brand wordmark */}
-          <button
-            onClick={() => setView('instrument')}
-            className={`font-serif text-2xl font-semibold tracking-tight whitespace-nowrap shrink-0 cursor-pointer ${strongText}`}
-          >
-            Glyphora
-          </button>
+      {/* Full-bleed WebGL2 ASCII symbol stage */}
+      <AsciiFlowerStage
+        ref={stageRef}
+        species={species}
+        paletteId={paletteId}
+        seed={seed}
+        symbolSet={symbolSet}
+        density={density}
+        hoverPlay={hoverPlay}
+        showReticle={showReticle}
+        autoOrbit={autoOrbit}
+        onNotePlay={handleNotePlay}
+      />
 
-          {/* Zone 2: 4 clean single-line navigation links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
-            {navItems.map((item) => {
-              const active = view === item.id;
-              return (
+      {/* Top-left: whisper-quiet single-line species selector */}
+      <nav
+        aria-label="Flowers"
+        className="fixed top-4 left-4 right-28 z-20 flex items-center gap-4 overflow-x-auto no-scrollbar font-mono text-[11px] tracking-wider uppercase"
+      >
+        {SPECIES_LIST.map((sp) => {
+          const active = sp.id === species;
+          return (
+            <button
+              key={sp.id}
+              onClick={() => handleSelectSpecies(sp.id)}
+              className={`relative py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                active ? fg : `${fgMuted} ${fgHover}`
+              }`}
+            >
+              {SHORT_NAMES[sp.id]}
+              {active && (
+                <span
+                  className="absolute left-0 right-0 bottom-0 h-px"
+                  style={{ backgroundColor: palette.accent }}
+                />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Top-right: minimal Play + Controls icons */}
+      <div className="fixed top-3.5 right-4 z-30 flex items-center gap-1.5">
+        <button
+          onClick={() => {
+            audioEngine.unlock();
+            setIsPlaying((p) => !p);
+          }}
+          aria-label={isPlaying ? 'Stop melody' : 'Play melody'}
+          title={isPlaying ? 'Stop (Space)' : 'Play (Space)'}
+          className={`w-8 h-8 flex items-center justify-center rounded-md border backdrop-blur-md transition-colors cursor-pointer ${
+            isPlaying ? chipOn : `${panelBg} ${fgMuted} ${fgHover}`
+          }`}
+        >
+          {isPlaying ? (
+            <Square className="w-3 h-3 fill-current" />
+          ) : (
+            <Play className="w-3 h-3 fill-current translate-x-[0.5px]" />
+          )}
+        </button>
+
+        <button
+          onClick={() => setMenuOpen((o) => !o)}
+          aria-label="Toggle controls"
+          title="Controls"
+          className={`w-8 h-8 flex items-center justify-center rounded-md border backdrop-blur-md transition-colors cursor-pointer ${
+            menuOpen ? chipOn : `${panelBg} ${fgMuted} ${fgHover}`
+          }`}
+        >
+          {menuOpen ? (
+            <X className="w-3.5 h-3.5" />
+          ) : (
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          )}
+        </button>
+      </div>
+
+      {/* Collapsible compact control drawer (hidden by default) */}
+      {menuOpen && (
+        <aside
+          className={`fixed top-14 right-4 z-30 w-64 p-4 rounded-lg border backdrop-blur-xl font-mono text-[11px] space-y-4 ${panelBg} ${fg}`}
+          style={{
+            ['--slider-thumb' as string]: isLight ? '#1c1816' : '#f2eee7',
+            ['--slider-ring' as string]: isLight ? '#f4f0e7' : '#08090d',
+          }}
+        >
+          {/* Palette */}
+          <div className="space-y-1.5">
+            <div className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Palette</div>
+            <div className="flex items-center gap-2">
+              {PALETTE_LIST.map((p) => {
+                const active = p.id === paletteId;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => setPaletteId(p.id)}
+                    title={p.name}
+                    aria-label={p.name}
+                    className={`w-6 h-6 rounded-full border transition-transform cursor-pointer ${
+                      active ? 'scale-110 ring-1 ring-offset-1' : 'opacity-70 hover:opacity-100'
+                    }`}
+                    style={{
+                      background: `radial-gradient(circle at 35% 35%, ${p.swatch[2]}, ${p.swatch[0]})`,
+                      borderColor: isLight ? 'rgba(28,24,22,0.22)' : 'rgba(255,255,255,0.24)',
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Charset */}
+          <div className="space-y-1.5">
+            <div className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Symbols</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  { id: 'symbols', label: '~!@#$%' },
+                  { id: 'classic', label: 'ASCII' },
+                ] as const
+              ).map((opt) => (
                 <button
-                  key={item.id}
-                  onClick={() => {
-                    if (item.id !== 'instrument') setIsPlaying(false);
-                    setView(item.id);
-                  }}
-                  className={`relative py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    active ? strongText : `${mutedText} ${hoverStrongText}`
+                  key={opt.id}
+                  onClick={() => setSymbolSet(opt.id)}
+                  className={`py-1 rounded border transition-colors cursor-pointer ${
+                    symbolSet === opt.id ? chipOn : chipOff
                   }`}
                 >
-                  {item.label}
-                  {active && (
-                    <span
-                      className="absolute left-0 right-0 -bottom-0.5 h-px"
-                      style={{ backgroundColor: palette.accent }}
-                    />
-                  )}
+                  {opt.label}
                 </button>
-              );
-            })}
-          </nav>
+              ))}
+            </div>
+          </div>
 
-          {/* Zone 3: 1 primary action */}
-          <button
-            onClick={togglePlayHeader}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              isLight
-                ? 'bg-[#1d1a16] text-[#f4f0e7] hover:bg-[#332e27]'
-                : 'bg-[#f2ede4] text-[#0c0b0e] hover:bg-white'
-            }`}
-          >
-            {isPlaying && view === 'instrument' ? (
-              <Square className="w-3 h-3 fill-current" />
-            ) : (
-              <Play className="w-3 h-3 fill-current" />
-            )}
-            <span>{isPlaying && view === 'instrument' ? 'Stop Melody' : 'Play Melody'}</span>
-          </button>
-        </div>
+          {/* Density */}
+          <div className="space-y-1.5">
+            <div className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Grid</div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(['low', 'medium', 'high'] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  onClick={() => setDensity(lvl)}
+                  className={`py-1 rounded border capitalize transition-colors cursor-pointer ${
+                    density === lvl ? chipOn : chipOff
+                  }`}
+                >
+                  {lvl === 'medium' ? 'Med' : lvl}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        {/* Compact mobile nav row */}
-        <nav className={`flex md:hidden items-center justify-around border-t ${borderClass} h-10 text-xs`}>
-          {navItems.map((item) => {
-            const active = view === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  if (item.id !== 'instrument') setIsPlaying(false);
-                  setView(item.id);
-                }}
-                className={`px-2 py-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                  active ? `${strongText} font-medium` : mutedText
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-      </header>
+          {/* Sliders */}
+          <div className="space-y-2.5">
+            <label className="block space-y-1.5">
+              <div className="flex justify-between">
+                <span className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Tempo</span>
+                <span className="tabular-nums opacity-75">{bpm}</span>
+              </div>
+              <input
+                type="range"
+                min={52}
+                max={148}
+                value={bpm}
+                onChange={(e) => setBpm(Number(e.target.value))}
+                className="glyph-slider"
+              />
+            </label>
 
-      {/* Main Content */}
-      <main className="flex-1">
-        {view === 'instrument' && (
-          <InstrumentView
-            canvasRef={canvasRef}
-            species={species}
-            onSelectSpecies={handleSelectSpecies}
-            paletteId={paletteId}
-            onSelectPalette={setPaletteId}
-            seed={seed}
-            onChangeSeed={setSeed}
-            onRandomizeSeed={() => setSeed(randomSeed())}
-            style={style}
-            onChangeStyle={setStyle}
-            bpm={bpm}
-            onChangeBpm={setBpm}
-            reverb={reverb}
-            onChangeReverb={setReverb}
-            muted={muted}
-            onToggleMute={() => setMuted((m) => !m)}
-            hoverPlay={hoverPlay}
-            onToggleHoverPlay={() => setHoverPlay((h) => !h)}
-            isPlaying={isPlaying}
-            activeStep={activeStep}
-            melody={melody}
-            lastNoteIdx={lastNoteIdx}
-            onNotePlay={handleNotePlay}
-            onManualKeyPluck={handleManualKeyPluck}
-            onSaveSpecimen={handleSaveSpecimen}
-            onAddToEnsemble={() => handleAddToEnsemble(species, paletteId, seed)}
-            onShareLink={handleShareLink}
-          />
-        )}
+            <label className="block space-y-1.5">
+              <div className="flex justify-between">
+                <span className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Reverb</span>
+                <span className="tabular-nums opacity-75">{Math.round(reverb * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={reverb}
+                onChange={(e) => setReverb(Number(e.target.value))}
+                className="glyph-slider"
+              />
+            </label>
+          </div>
 
-        {view === 'collection' && (
-          <CollectionView
-            activePaletteId={paletteId}
-            style={style}
-            savedSpecimens={savedSpecimens}
-            onOpenSpecimen={handleOpenSpecimen}
-            onAddToEnsemble={handleAddToEnsemble}
-            onDeleteSaved={(id) =>
-              setSavedSpecimens((prev) => prev.filter((item) => item.id !== id))
-            }
-          />
-        )}
+          {/* Toggles */}
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              onClick={() => setHoverPlay((h) => !h)}
+              className={`py-1 rounded border transition-colors cursor-pointer ${
+                hoverPlay ? chipOn : chipOff
+              }`}
+            >
+              Hover
+            </button>
+            <button
+              onClick={() => setShowReticle((r) => !r)}
+              className={`py-1 rounded border transition-colors cursor-pointer ${
+                showReticle ? chipOn : chipOff
+              }`}
+            >
+              Marks
+            </button>
+            <button
+              onClick={() => setAutoOrbit((o) => !o)}
+              className={`py-1 rounded border transition-colors cursor-pointer ${
+                autoOrbit ? chipOn : chipOff
+              }`}
+            >
+              Drift
+            </button>
+          </div>
 
-        {view === 'ensemble' && (
-          <EnsembleStage
-            slots={ensembleSlots}
-            onChangeSlots={setEnsembleSlots}
-            style={style}
-            bpm={bpm}
-            onChangeBpm={setBpm}
-            activePaletteId={paletteId}
-          />
-        )}
+          {/* Quick actions */}
+          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-current/10">
+            <button
+              onClick={() => setSeed(randomSeed())}
+              className={`py-1.5 flex items-center justify-center gap-1 rounded border transition-colors cursor-pointer ${chipOff}`}
+              title="New seed (R)"
+            >
+              <Shuffle className="w-3 h-3" />
+              <span>Seed</span>
+            </button>
+            <button
+              onClick={() => stageRef.current?.replayGrowth()}
+              className={`py-1.5 flex items-center justify-center gap-1 rounded border transition-colors cursor-pointer ${chipOff}`}
+              title="Replay growth"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Grow</span>
+            </button>
+            <button
+              onClick={() => stageRef.current?.exportPNG()}
+              className={`py-1.5 flex items-center justify-center gap-1 rounded border transition-colors cursor-pointer ${chipOff}`}
+              title="Save PNG"
+            >
+              <Download className="w-3 h-3" />
+              <span>PNG</span>
+            </button>
+          </div>
+        </aside>
+      )}
 
-        {view === 'about' && (
-          <AboutView
-            activePaletteId={paletteId}
-            onStartInstrument={() => setView('instrument')}
-          />
-        )}
-      </main>
+      {/* Bottom-left: whisper-quiet specimen tag */}
+      <div
+        className={`fixed bottom-4 left-4 z-20 pointer-events-none font-mono text-[10px] tracking-widest uppercase flex items-center gap-2 ${fgMuted}`}
+      >
+        <span>{speciesCfg.latin}</span>
+        <span>·</span>
+        <span className="tabular-nums">{formatSeed(seed)}</span>
+      </div>
 
-      {/* Quiet Editorial Footer */}
-      <footer className={`border-t ${borderClass} mt-10`}>
-        <div className={`max-w-[1420px] mx-auto px-5 sm:px-6 lg:px-10 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${mutedText}`}>
-          <p className="font-serif text-sm">
-            Glyphora · Generative Botanical Instruments
-          </p>
-          <p>
-            8 procedural species · Real-time Web Audio synthesis · Saved locally in your browser
-          </p>
-        </div>
-      </footer>
+      {/* Bottom-right: minimal 4-bar audio toggle */}
+      <button
+        onClick={() => {
+          audioEngine.unlock();
+          setMuted((m) => !m);
+        }}
+        aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+        title={muted ? 'Unmute' : 'Mute'}
+        className={`fixed bottom-3.5 right-4 z-20 h-7 px-2 flex items-end justify-center gap-[2.5px] pb-1.5 rounded-md transition-opacity cursor-pointer ${
+          muted ? 'opacity-30 hover:opacity-65' : 'opacity-65 hover:opacity-100'
+        }`}
+      >
+        {[0, 1, 2, 3].map((idx) => {
+          const baseH = muted ? 3 : isPlaying ? 5 + ((idx * 5 + notePulse) % 10) : 5 + ((idx * 3) % 7);
+          return (
+            <span
+              key={idx}
+              className={`w-[2px] rounded-full transition-all duration-150 ${
+                isLight ? 'bg-[#1c1816]' : 'bg-[#f2eee7]'
+              }`}
+              style={{ height: `${baseH}px` }}
+            />
+          );
+        })}
+      </button>
     </div>
   );
 }
