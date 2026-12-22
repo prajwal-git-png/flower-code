@@ -1,0 +1,6 @@
+{
+  "name": "Glyphora",
+  "description": "An interactive collection of generative, glyph-rendered flowers that bloom and double as playable musical instruments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
