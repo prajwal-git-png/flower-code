@@ -323,7 +323,30 @@ void main() {
   float gx = dR - dL;
   float gy = dU - dD;
   float stepMax = max(max(dL - depth, dR - depth), max(dD - depth, dU - depth));
-  bool isSilhouette = stepMax > 0.24 && depth < 14.0;
+  bool isSilhouette = stepMax > 0.22 && depth < 14.0;
+
+  // Screen-space directional cast self-shadowing (march 4 taps toward upper-right key light)
+  vec2 lDir = vec2(0.56, 0.83) * stepUv;
+  float shadowOcc = 0.0;
+  for (int si = 1; si <= 4; si++) {
+    float k = float(si) * 1.45;
+    float dS = texture(uCellDepthTex, cellUv + lDir * k).r;
+    if (uUseFloat < 0.5) dS *= 18.0;
+    float dz = depth - dS;
+    if (dz > 0.14 && dz < 3.5) {
+      shadowOcc += (1.0 - float(si) * 0.16) * smoothstep(0.14, 0.65, dz);
+    }
+  }
+  float castShadow = mix(1.0, 0.26, clamp(shadowOcc * 0.42, 0.0, 1.0));
+
+  // Local multi-tap depth cavity ambient occlusion darkens deep inner petal folds accurately
+  float minNeigh = min(min(dL, dR), min(dD, dU));
+  float cavityDz = max(0.0, depth - minNeigh);
+  float cavityAO = mix(1.0, 0.34, clamp(cavityDz * 0.72, 0.0, 1.0));
+  float depthShade = clamp(castShadow * cavityAO, 0.18, 1.0);
+
+  // Reflect real shadow & cavity contrast in BOTH brightness AND chosen ASCII symbol!
+  float litLvl = clamp(lvl * mix(0.45, 1.06, depthShade), 0.0, 1.0);
 
   float famSum = max(1e-4, fam.x + fam.y + fam.z + fam.w);
   float wBody = fam.x / famSum;
@@ -342,19 +365,19 @@ void main() {
     int sIdx = int(floor(r * float(uSparkleLen)));
     gIdx = uSparkleRamp[clamp(sIdx, 0, uSparkleLen - 1)];
   } else if (wDot > 0.44) {
-    int dIdx = int(clamp(lvl * float(uDotLen - 1) + 0.35, 0.0, float(uDotLen - 1)));
+    int dIdx = int(clamp(litLvl * float(uDotLen - 1) + 0.35, 0.0, float(uDotLen - 1)));
     gIdx = uDotRamp[dIdx];
-  } else if (wRim > 0.54 && lvl > 0.24) {
+  } else if (wRim > 0.54 && lvl > 0.22) {
     // Crisp bright lip accent on rolled rose edges & overlapping petal rims
-    int rmIdx = int(clamp(lvl * float(uRimLen - 1) + 0.45, 0.0, float(uRimLen - 1)));
+    int rmIdx = int(clamp(litLvl * float(uRimLen - 1) + 0.45, 0.0, float(uRimLen - 1)));
     gIdx = uRimRamp[rmIdx];
-  } else if (isSilhouette && lvl > 0.14) {
+  } else if (isSilhouette && lvl > 0.12) {
     // Sketch crisp directional contour strokes (/, \, |, -) along overlapping petal ridges
     float eAng = atan(-gx, gy);
     gIdx = pickStroke(eAng);
   } else if (wGrain > 0.48) {
     float ang = 0.5 * atan(grain.y, grain.x);
-    if (lvl > 0.7 && abs(ang) < 0.25) {
+    if (litLvl > 0.66 && abs(ang) < 0.25) {
       gIdx = uStrokeHBold;
     } else if (rSlow > 0.9 && abs(ang) < 0.35) {
       gIdx = uStrokeTilde;
@@ -364,26 +387,33 @@ void main() {
   } else {
     // Petal body strictly mapped across ordered command-line ASCII symbols
     float jitter = (rSlow > 0.96 ? (r - 0.5) * 0.1 : 0.0);
-    int bIdx = int(clamp((lvl + jitter) * float(uBodyLen - 1), 0.0, float(uBodyLen - 1)));
+    int bIdx = int(clamp((litLvl + jitter) * float(uBodyLen - 1), 0.0, float(uBodyLen - 1)));
     gIdx = uBodyRamp[bIdx];
-    if (lvl > 0.88 && r > 0.97) {
+    if (litLvl > 0.88 && r > 0.97) {
       gIdx = uSparkleRamp[int(mod(r * 13.0, float(uSparkleLen)))];
     }
-    if (lvl < 0.06 && rSlow > 0.6) {
+    if (litLvl < 0.06 && rSlow > 0.6) {
       gIdx = uStrokeUnder;
     }
   }
 
   float sdf = sampleAtlas(gIdx, localUv);
-  float aa = max(0.04, fwidth(sdf) * 0.72);
+  float aa = max(0.036, fwidth(sdf) * 0.68);
   float mask = smoothstep(0.5 - aa, 0.5 + aa, sdf);
 
-  // Preserve crisp character edges with virtually zero muddy intra-cell haze
-  float edgeBoost = (wRim > 0.54 || isSilhouette) ? 0.22 : 0.0;
+  // Perceptual saturation boost preserves electric jewel-toned botanical hues
   vec3 tint = field.rgb / max(1e-4, lum);
-  vec3 inkColor = tint * (0.3 + 1.55 * lvl + edgeBoost + youth * 0.62);
+  float tLum = dot(tint, vec3(0.299, 0.587, 0.114));
+  tint = max(vec3(0.0), mix(vec3(tLum), tint, 1.42));
+
+  // Shift deep cast shadows subtly cooler for painterly 3D depth separation
+  vec3 coolTint = tint * vec3(0.74, 0.68, 1.18);
+  tint = mix(coolTint, tint, smoothstep(0.18, 0.92, depthShade));
+
+  float edgeBoost = (wRim > 0.54 || isSilhouette) ? 0.34 : 0.0;
+  vec3 inkColor = tint * (0.24 + 1.82 * pow(litLvl, 1.08) + edgeBoost + youth * 0.68) * mix(0.42, 1.08, depthShade);
   if (uIsLight > 0.5) {
-    inkColor = tint * (0.28 + 0.88 * lvl);
+    inkColor = tint * (0.22 + 0.92 * litLvl) * mix(0.55, 1.0, depthShade);
   }
 
   fragColor = vec4(inkColor * mask, mask);
@@ -464,18 +494,29 @@ void main() {
     float inkAmt = clamp(g.a * 1.15, 0.0, 1.0);
     col = mix(paper, clamp(g.rgb * 0.92, 0.0, 1.0), inkAmt);
   } else {
-    // Deep luminous terminal void + filmic glow
-    vec3 voidBg = uBg + vec3(0.002, 0.003, 0.008) * (1.0 - smoothstep(0.0, 0.9, dist));
-    vec3 hdr = voidBg + g.rgb * 1.38 + bloom * 0.32;
-    // Preserve rich botanical hue while rolling highlights gracefully via ACES
-    col = aces(hdr * 1.08);
-    // Faint warm-highlight / cool-shadow terminal grade
+    // Deep velvet terminal void + crisp hue-preserving filmic color grade
+    vec3 voidBg = uBg + vec3(0.001, 0.002, 0.006) * (1.0 - smoothstep(0.0, 0.88, dist));
+    vec3 hdr = voidBg + g.rgb * 1.44 + bloom * 0.44;
+
+    // Hue-preserving tone curve prevents saturated crimson/violet/gold from bleaching white!
+    vec3 stdAces = aces(hdr * 1.12);
+    float peak = max(hdr.r, max(hdr.g, hdr.b));
+    float mappedPeak = (peak * (2.51 * peak + 0.03)) / (peak * (2.43 * peak + 0.59) + 0.14);
+    vec3 huePreserved = hdr * (mappedPeak / max(1e-4, peak));
+    col = mix(stdAces, huePreserved, 0.62);
+
+    // Rich botanical vibrance + subtle S-curve punch for crisp shadows & vivid glows
     float l = dot(col, vec3(0.299, 0.587, 0.114));
-    col += mix(vec3(-0.004, 0.002, 0.010), vec3(0.008, 0.003, -0.004), l) * l;
+    float satBoost = 1.24 * (1.0 - 0.3 * l);
+    col = max(vec3(0.0), mix(vec3(l), col, 1.0 + satBoost * 0.32));
+    col = pow(clamp(col, 0.0, 1.0), vec3(1.06));
+
+    // Faint warm-highlight / cool-shadow terminal grade
+    col += mix(vec3(-0.005, 0.001, 0.011), vec3(0.010, 0.002, -0.003), l) * (0.4 + 0.6 * l);
     // Soft vignette framing specimen
-    col *= 1.0 - smoothstep(0.45, 1.08, dist) * 0.48;
+    col *= 1.0 - smoothstep(0.46, 1.08, dist) * 0.52;
     // Whisper-subtle CRT scanline texture
-    float scan = 0.97 + 0.03 * sin(gl_FragCoord.y * 1.65);
+    float scan = 0.975 + 0.025 * sin(gl_FragCoord.y * 1.65);
     col *= scan;
   }
 
@@ -797,11 +838,11 @@ export class WebGLAsciiRenderer {
 
   private computeGrid(): void {
     const targetRows =
-      this.options.density === 'low' ? 78 : this.options.density === 'high' ? 136 : 108;
+      this.options.density === 'low' ? 88 : this.options.density === 'high' ? 148 : 120;
     const aspect = this.width / Math.max(1, this.height);
     // Monospace character height : width ratio (~1.52) so cells read like crisp CLI text
     this.gridRows = targetRows;
-    this.gridCols = Math.max(48, Math.round(targetRows * aspect * 1.52));
+    this.gridCols = Math.max(54, Math.round(targetRows * aspect * 1.52));
   }
 
   setOptions(next: Partial<RendererOptions>): void {
@@ -918,7 +959,7 @@ export class WebGLAsciiRenderer {
     gl.uniform2f(gl.getUniformLocation(this.ptProg!, 'uViewport'), sw, sh);
     gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uPointScale'), pointScale);
     gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uUseFloat'), useFloatF);
-    gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uDepthK'), 5.8);
+    gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uDepthK'), 6.8);
     gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uTime'), time);
     gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uMirrorY'), flower.mirrorY);
     gl.activeTexture(gl.TEXTURE0);

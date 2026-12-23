@@ -44,88 +44,88 @@ export function getLinearPalette(id: PaletteId): PaletteLinear {
   switch (id) {
     case 'vermilion':
       return {
-        bg: [0.004, 0.002, 0.004],
+        bg: [0.002, 0.001, 0.003],
         isLight: false,
         petals: [
-          hexToLinear('#7a122c'),
-          hexToLinear('#c82848'),
-          hexToLinear('#f05672'),
-          hexToLinear('#ff9eb0'),
-          hexToLinear('#ffe6ea'),
+          hexToLinear('#3d0518'),
+          hexToLinear('#b50d34'),
+          hexToLinear('#f52855'),
+          hexToLinear('#ff6c90'),
+          hexToLinear('#ffcedb'),
         ],
-        center: hexToLinear('#ffd278'),
-        centerAlt: hexToLinear('#e07b48'),
-        stem: hexToLinear('#48966e'),
-        leaf: hexToLinear('#327858'),
-        accent: hexToLinear('#ff8aa0'),
+        center: hexToLinear('#ffc838'),
+        centerAlt: hexToLinear('#ff6b26'),
+        stem: hexToLinear('#1f9c60'),
+        leaf: hexToLinear('#167a4e'),
+        accent: hexToLinear('#ff5280'),
       };
     case 'jade':
       return {
-        bg: [0.002, 0.006, 0.006],
+        bg: [0.001, 0.004, 0.006],
         isLight: false,
         petals: [
-          hexToLinear('#135852'),
-          hexToLinear('#2c9689'),
-          hexToLinear('#62cec0'),
-          hexToLinear('#b6f2e8'),
-          hexToLinear('#f0fffc'),
+          hexToLinear('#063338'),
+          hexToLinear('#0e8a84'),
+          hexToLinear('#1cdcc8'),
+          hexToLinear('#7efce8'),
+          hexToLinear('#d8fff8'),
         ],
-        center: hexToLinear('#ffe08c'),
-        centerAlt: hexToLinear('#e6a064'),
-        stem: hexToLinear('#4ea37f'),
-        leaf: hexToLinear('#2f7860'),
-        accent: hexToLinear('#80e8d8'),
+        center: hexToLinear('#ffd24a'),
+        centerAlt: hexToLinear('#ff7b3a'),
+        stem: hexToLinear('#18a876'),
+        leaf: hexToLinear('#107358'),
+        accent: hexToLinear('#36f0d8'),
       };
     case 'twilight':
       return {
-        bg: [0.004, 0.003, 0.009],
+        bg: [0.003, 0.002, 0.008],
         isLight: false,
         petals: [
-          hexToLinear('#382678'),
-          hexToLinear('#684cc2'),
-          hexToLinear('#a286eb'),
-          hexToLinear('#d6c6ff'),
-          hexToLinear('#f8f4ff'),
+          hexToLinear('#240e5c'),
+          hexToLinear('#6226d4'),
+          hexToLinear('#a846ff'),
+          hexToLinear('#e08cff'),
+          hexToLinear('#f8dcff'),
         ],
-        center: hexToLinear('#ffd57a'),
-        centerAlt: hexToLinear('#6ce0d8'),
-        stem: hexToLinear('#468c82'),
-        leaf: hexToLinear('#2f6664'),
-        accent: hexToLinear('#c4aaff'),
+        center: hexToLinear('#ffd042'),
+        centerAlt: hexToLinear('#26f0e4'),
+        stem: hexToLinear('#1e8e84'),
+        leaf: hexToLinear('#145d5e'),
+        accent: hexToLinear('#c66bff'),
       };
     case 'ochre':
       return {
-        bg: [0.006, 0.004, 0.001],
+        bg: [0.004, 0.002, 0.001],
         isLight: false,
         petals: [
-          hexToLinear('#9a480e'),
-          hexToLinear('#dc7f18'),
-          hexToLinear('#f5b43c'),
-          hexToLinear('#ffe282'),
-          hexToLinear('#fff9d6'),
+          hexToLinear('#6e2404'),
+          hexToLinear('#d95e0a'),
+          hexToLinear('#ffa214'),
+          hexToLinear('#ffd948'),
+          hexToLinear('#fff4b8'),
         ],
-        center: hexToLinear('#522c14'),
-        centerAlt: hexToLinear('#d4842c'),
-        stem: hexToLinear('#6a9644'),
-        leaf: hexToLinear('#47702e'),
-        accent: hexToLinear('#ffd15c'),
+        center: hexToLinear('#381408'),
+        centerAlt: hexToLinear('#d46016'),
+        stem: hexToLinear('#3b9e32'),
+        leaf: hexToLinear('#246e24'),
+        accent: hexToLinear('#ffbb2c'),
       };
     case 'obsidian':
       return {
-        bg: [0.003, 0.004, 0.006],
+        bg: [0.002, 0.003, 0.006],
         isLight: false,
         petals: [
-          hexToLinear('#4a4e5c'),
-          hexToLinear('#848ba0'),
-          hexToLinear('#c4cade'),
-          hexToLinear('#e8ecf8'),
+          hexToLinear('#283148'),
+          hexToLinear('#5f78a8'),
+          hexToLinear('#a4c2f0'),
+          hexToLinear('#dceaff'),
           hexToLinear('#ffffff'),
         ],
-        center: hexToLinear('#ffe29c'),
-        centerAlt: hexToLinear('#98a2b8'),
-        stem: hexToLinear('#7c9888'),
-        leaf: hexToLinear('#547060'),
-        accent: hexToLinear('#dce2f5'),
+        center: hexToLinear('#ffd56b'),
+        centerAlt: hexToLinear('#6692d4'),
+        stem: hexToLinear('#42947e'),
+        leaf: hexToLinear('#286458'),
+        accent: hexToLinear('#9ec4ff'),
       };
     case 'parchment':
       // Classic bright CRT phosphor / ivory chalk mode — warm archival ink on light paper
@@ -527,44 +527,59 @@ class PointBuilder {
         const du = vSub(pu, p);
         const dv = vSub(pv, p);
         const n = vNorm(vCross(dv, du));
-        const nDotL = Math.abs(n.x * lightDir.x + n.y * lightDir.y + n.z * lightDir.z);
+        // Orient normal gracefully outward for consistent key-light vs shadow side
+        const rawDot = n.x * lightDir.x + n.y * lightDir.y + n.z * lightDir.z;
+        const keyLit = Math.max(0, rawDot);
+        const sssBack = Math.max(0, -rawDot);
+        const hemi = 0.5 + 0.5 * n.y;
 
         const isEdge = av > 0.87 || u > 0.93;
         const isVein =
-          veinBoost > 0 && Math.abs(Math.sin(v * 14 + u * 1.6)) > 0.94 && u > 0.12 && u < 0.92;
-        const baseCol = sampleRamp(colorRamp, 0.12 + 0.82 * Math.pow(u, 0.82) + (isEdge ? 0.16 : 0));
+          (veinBoost > 0 && Math.abs(Math.sin(v * 16 + u * 2.0)) > 0.92 && u > 0.1 && u < 0.92) ||
+          (av < 0.06 && u > 0.1 && u < 0.86);
+        const baseCol = sampleRamp(colorRamp, 0.08 + 0.84 * Math.pow(u, 0.9) + (isEdge ? 0.18 : 0));
         const specDot =
-          speckle && u > 0.06 && u < 0.56 && av < 0.58 && rng.chance(0.085) ? true : false;
+          speckle && u > 0.06 && u < 0.58 && av < 0.58 && rng.chance(0.095) ? true : false;
 
         let rgb = baseCol;
         if (specDot && speckle) {
-          rgb = mixRgb(rgb, speckle, 0.82);
+          rgb = mixRgb(rgb, speckle, 0.88);
         }
 
-        const ao = 0.14 + 0.86 * Math.pow(u, 1.32);
-        const fresnel = Math.pow(1 - Math.min(1, nDotL), 1.6);
-        const tipGlow = isEdge ? 0.88 + fresnel * 0.45 : 0.0;
+        // Dramatic crease AO + true signed key shadow + cool-indigo underside fill
+        const ao = 0.09 + 0.91 * Math.pow(u, 1.48);
+        const coolShadow: [number, number, number] = [rgb[0] * 0.42, rgb[1] * 0.36, rgb[2] * 0.72 + 0.02];
+        const sssCol: [number, number, number] = [rgb[0] * 1.18, rgb[1] * 0.62, rgb[2] * 0.55];
+        const litMix = Math.min(1, keyLit * 1.25 + hemi * 0.18);
+        let shadedCol = mixRgb(coolShadow, rgb, litMix);
+        if (sssBack > 0.15) {
+          shadedCol = mixRgb(shadedCol, sssCol, sssBack * 0.32);
+        }
+
+        const fresnel = Math.pow(1 - Math.min(1, Math.abs(rawDot)), 1.8);
+        const tipGlow = isEdge ? 0.92 + fresnel * 0.55 : 0.0;
         const shade =
-          ao * (0.36 + 0.92 * Math.pow(nDotL, 0.9) + (isVein ? veinBoost * 0.42 : 0)) + tipGlow;
+          ao * (0.24 + 1.18 * Math.pow(keyLit, 1.05) + 0.16 * hemi + (isVein ? 0.24 + veinBoost * 0.42 : 0)) +
+          tipGlow;
 
         const fam: [number, number, number, number] = isEdge
-          ? [0.08, 0.25, 0.0, 1.0]
+          ? [0.06, 0.2, 0.0, 1.0]
           : specDot
-          ? [0.12, 0.06, 0.96, 0.18]
+          ? [0.1, 0.06, 0.98, 0.22]
           : isVein
-          ? [0.22, 0.85, 0.0, 0.22]
-          : [0.94, 0.1 + 0.12 * av, 0.0, fresnel * 0.34];
+          ? [0.18, 0.88, 0.0, 0.26]
+          : [0.94, 0.1 + 0.12 * av, 0.0, fresnel * 0.36];
 
         const tDir = vNorm(du);
-        const alpha = isEdge ? 1.0 : 0.52 + 0.42 * (0.35 + 0.65 * u);
-        const pSize = isEdge ? 1.05 : 0.96 + 0.14 * (1 - av);
+        const alpha = isEdge ? 1.0 : 0.5 + 0.46 * (0.3 + 0.7 * u);
+        const pSize = isEdge ? 1.08 : 0.96 + 0.14 * (1 - av);
 
         this.push(
           p.x,
           p.y,
           p.z,
           pSize,
-          mulRgb(rgb, shade),
+          mulRgb(shadedCol, shade),
           alpha,
           fam,
           birth0 + u * birthSpan,
@@ -668,43 +683,88 @@ class PointBuilder {
         const pv = evalSurf(u, Math.min(1, v + 0.08));
         const du = vSub(pu, p);
         const dv = vSub(pv, p);
-        const n = vNorm(vCross(dv, du));
-        const nDotL = Math.abs(n.x * lightDir.x + n.y * lightDir.y + n.z * lightDir.z);
+        const nRaw = vNorm(vCross(dv, du));
+        // Ensure normal faces generally outward from central rose axis for accurate key/shadow side
+        const outwardBias = p.x * nRaw.x + p.z * nRaw.z < 0 ? -1 : 1;
+        const n = vScale(nRaw, outwardBias);
+        const rawDot = n.x * lightDir.x + n.y * lightDir.y + n.z * lightDir.z;
+        const keyLit = Math.max(0, rawDot);
+        const sssBack = Math.max(0, -rawDot);
+        const hemi = 0.5 + 0.5 * n.y;
 
         const isTopLip = u >= 0.89;
-        const isSideEdge = av >= 0.9 && u > 0.22;
+        const isSideEdge = av >= 0.9 && u > 0.2;
+        const isMicroVein =
+          !isTopLip &&
+          !isSideEdge &&
+          u > 0.18 &&
+          u < 0.86 &&
+          Math.abs(Math.sin(v * 18.0 + (u - 0.5) * 1.4)) > 0.94;
+        const isDewdrop =
+          f > 0.62 &&
+          u > 0.68 &&
+          u < 0.86 &&
+          Math.abs(v - 0.42 * Math.sin(yaw * 3.1)) < 0.045 &&
+          Math.abs(Math.sin(yaw * 7.3)) > 0.82;
 
-        // Strong deep-ruby crease AO -> luminous rolled blush edge highlights the rose spiral!
-        const creaseAO = 0.07 + 0.93 * Math.pow(u, 1.95) * (0.55 + 0.45 * (1 - av * 0.35));
-        const innerFade = 0.42 + 0.58 * f;
+        // Deep shadowed burgundy creases -> rich scarlet body -> luminous pearl-blush rim
+        const creaseAO = 0.05 + 0.95 * Math.pow(u, 2.1) * (0.5 + 0.5 * (1 - av * 0.32));
+        const innerFade = 0.38 + 0.62 * f;
         const baseCol = sampleRamp(
           colorRamp,
-          isTopLip ? 0.94 : Math.min(0.88, Math.pow(u, 1.25) * 0.82 + (isSideEdge ? 0.22 : 0))
+          isDewdrop
+            ? 0.98
+            : isTopLip
+            ? 0.95
+            : Math.min(0.86, Math.pow(u, 1.32) * 0.82 + (isSideEdge ? 0.2 : 0))
         );
 
-        const shade = isTopLip
-          ? 1.75 + 0.45 * Math.exp(-v * v * 2.5) + 0.3 * innerFade
-          : isSideEdge
-          ? 0.92 + 0.58 * u
-          : creaseAO * (0.34 + 0.82 * Math.pow(nDotL, 0.9)) * innerFade;
+        // Cool wine-indigo shadows vs warm glowing sunlit face
+        const coolShadow: [number, number, number] = [
+          baseCol[0] * 0.38,
+          baseCol[1] * 0.26,
+          baseCol[2] * 0.64 + 0.015,
+        ];
+        const sssWarm: [number, number, number] = [
+          Math.min(1, baseCol[0] * 1.25),
+          baseCol[1] * 0.55,
+          baseCol[2] * 0.48,
+        ];
+        let shadedCol = mixRgb(coolShadow, baseCol, Math.min(1, keyLit * 1.25 + hemi * 0.16));
+        if (sssBack > 0.2) {
+          shadedCol = mixRgb(shadedCol, sssWarm, sssBack * 0.28);
+        }
 
-        const fam: [number, number, number, number] = isTopLip
-          ? [0.06, 0.14, 0.0, 1.0]
+        const specRim = Math.pow(keyLit, 4.0) * 0.72;
+        const shade = isDewdrop
+          ? 2.85
+          : isTopLip
+          ? (1.55 + 0.88 * keyLit + 0.38 * Math.exp(-v * v * 2.4)) * (0.68 + 0.38 * innerFade)
           : isSideEdge
-          ? [0.18, 0.42, 0.0, 0.92]
-          : [0.95, 0.08, 0.0, 0.12 * u];
+          ? (0.72 + 0.88 * u) * (0.58 + 0.52 * keyLit)
+          : creaseAO * (0.2 + 1.18 * keyLit + 0.16 * hemi + specRim + (isMicroVein ? 0.22 : 0)) * innerFade;
 
-        // Tangent follows petal top lip horizontally/diagonally on rim, vertical rib on belly
+        const fam: [number, number, number, number] = isDewdrop
+          ? [0.05, 0.0, 1.0, 0.9]
+          : isTopLip
+          ? [0.05, 0.14, 0.0, 1.0]
+          : isSideEdge
+          ? [0.16, 0.42, 0.0, 0.92]
+          : isMicroVein
+          ? [0.22, 0.82, 0.0, 0.18]
+          : [0.95, 0.08, 0.0, 0.14 * u];
+
+        // Tangent follows top lip along rim, delicate vertical veins across belly
         const tDir = isTopLip ? vNorm(dv) : vNorm(du);
-        const alpha = isTopLip ? 1.0 : isSideEdge ? 0.94 : 0.46 + 0.44 * Math.pow(u, 1.15);
-        const pSize = isTopLip ? 1.12 : isSideEdge ? 0.98 : 0.92 + 0.14 * u;
+        const alpha = isDewdrop || isTopLip ? 1.0 : isSideEdge ? 0.94 : 0.48 + 0.46 * Math.pow(u, 1.1);
+        const pSize = isDewdrop ? 1.32 : isTopLip ? 1.14 : isSideEdge ? 0.98 : 0.94 + 0.12 * u;
 
         this.push(
           p.x,
           p.y,
           p.z,
           pSize,
-          mulRgb(baseCol, shade),
+          mulRgb(shadedCol, shade),
           alpha,
           fam,
           birth0 + u * birthSpan,
@@ -906,15 +966,13 @@ export function buildFlower3D(
       b.addLeaf({ x: 0, y: 0.48, z: 0 }, yaw, -0.22, 0.95, 0.24, 0.62, 0.06, pal.stem, 0.32, sId, rng);
     }
 
-    // Iconic high-centered spiral Garden Rose: 36 cylindrical-wrapped nested petals
-    // Tier 0: tight coiled bud cone (no stamens peeking through!)
-    // Tier 1: cupped velvety mid whorls
-    // Tier 2: broad outer scalloped petals with recurved pointed bow lips
+    // High-centered spiral Garden Rose: 40 detailed cylindrical-wrapped petals across 5 whorls
     const tiers = [
-      { count: 6, r0: 0.04, r1: 0.19, arc: 2.35, h: 0.66, y: 0.56, flare: 0.04, roll: 0.02, pinch: 0.02, swirl: 0.68, f0: 0.02, f1: 0.22, uS: 10, vS: 8 },
-      { count: 7, r0: 0.12, r1: 0.36, arc: 1.92, h: 0.78, y: 0.53, flare: 0.16, roll: 0.07, pinch: 0.07, swirl: 0.48, f0: 0.24, f1: 0.48, uS: 12, vS: 9 },
-      { count: 9, r0: 0.22, r1: 0.60, arc: 1.62, h: 0.86, y: 0.49, flare: 0.34, roll: 0.14, pinch: 0.14, swirl: 0.28, f0: 0.50, f1: 0.74, uS: 14, vS: 10 },
-      { count: 10, r0: 0.30, r1: 0.84, arc: 1.38, h: 0.84, y: 0.46, flare: 0.58, roll: 0.24, pinch: 0.20, swirl: 0.14, f0: 0.76, f1: 1.0, uS: 15, vS: 10 },
+      { count: 5, r0: 0.035, r1: 0.15, arc: 2.45, h: 0.64, y: 0.58, flare: 0.03, roll: 0.015, pinch: 0.02, swirl: 0.78, f0: 0.02, f1: 0.18, uS: 11, vS: 8 },
+      { count: 6, r0: 0.09, r1: 0.28, arc: 2.08, h: 0.74, y: 0.55, flare: 0.11, roll: 0.05, pinch: 0.05, swirl: 0.56, f0: 0.2, f1: 0.38, uS: 12, vS: 9 },
+      { count: 8, r0: 0.16, r1: 0.46, arc: 1.76, h: 0.83, y: 0.51, flare: 0.24, roll: 0.11, pinch: 0.11, swirl: 0.36, f0: 0.4, f1: 0.6, uS: 14, vS: 10 },
+      { count: 10, r0: 0.24, r1: 0.66, arc: 1.50, h: 0.88, y: 0.47, flare: 0.44, roll: 0.19, pinch: 0.17, swirl: 0.20, f0: 0.62, f1: 0.82, uS: 15, vS: 11 },
+      { count: 11, r0: 0.32, r1: 0.88, arc: 1.32, h: 0.82, y: 0.44, flare: 0.64, roll: 0.28, pinch: 0.22, swirl: 0.10, f0: 0.84, f1: 1.0, uS: 15, vS: 11 },
     ];
 
     let pCounter = 0;
