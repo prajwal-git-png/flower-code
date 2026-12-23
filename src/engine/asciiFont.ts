@@ -121,8 +121,8 @@ function rasterizeGlyphSDF(
   const bh = 7;
   const scaleX = (cellW - padX * 2) / bw;
   const scaleY = (cellH - padY * 2) / bh;
-  const strokeHalf = Math.min(scaleX, scaleY) * 0.42;
-  const spread = Math.min(cellW, cellH) * 0.24;
+  const strokeHalf = Math.min(scaleX, scaleY) * 0.55;
+  const spread = Math.min(cellW, cellH) * 0.18;
 
   // Build list of active ink segment rectangles in cell pixel coordinates
   const rects: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
@@ -190,7 +190,7 @@ export function buildGlyphAtlas(symbolSet: SymbolSetId = 'symbols'): GlyphAtlas 
     const ch = SYMBOL_CHARS[i];
     charIndex.set(ch, i);
     const bitmap = GLYPH_BITMAPS[ch] ?? GLYPH_BITMAPS[' '];
-    const cell = rasterizeGlyphSDF(bitmap, cellW, cellH, 2.6, 3.6);
+    const cell = rasterizeGlyphSDF(bitmap, cellW, cellH, 1.5, 1.9);
 
     const gx = i % cols;
     const gy = Math.floor(i / cols);
@@ -203,21 +203,21 @@ export function buildGlyphAtlas(symbolSet: SymbolSetId = 'symbols'): GlyphAtlas 
 
   const idx = (ch: string) => charIndex.get(ch) ?? 0;
 
-  // Monotonically increasing visual density strictly from command-line ASCII symbols
+  // Dense, zero-gap command-line ASCII symbol ramp: even deep shadows stay filled!
   const bodyRamp =
     symbolSet === 'symbols'
-      ? [' ', '.', ',', ':', ';', '-', '~', '^', '!', '+', '=', '*', '(', '%', '&', '$', '#', '@'].map(idx)
-      : [' ', '.', '`', ',', ':', ';', '-', '~', '=', '+', '(', ')', '{', '}', '*', '%', '&', '#', '@'].map(idx);
+      ? [':', ';', '-', '~', '+', '=', '^', '!', '(', ')', '*', '/', '%', '&', '$', '#', '@'].map(idx)
+      : [':', ';', '-', '~', '=', '+', '(', ')', '{', '}', '[', ']', '*', '%', '&', '#', '@'].map(idx);
 
   const dotRamp =
     symbolSet === 'symbols'
-      ? ['.', ':', '^', '*', '%', '@'].map(idx)
-      : ['.', ',', ':', '+', '*', '@'].map(idx);
+      ? [':', '^', '+', '*', '%', '@'].map(idx)
+      : [':', ';', '+', '*', '#', '@'].map(idx);
 
   const rimRamp =
     symbolSet === 'symbols'
-      ? ['-', '~', '+', '=', '*', '&', '#', '@'].map(idx)
-      : ['-', '~', '/', '\\', '*', '^', '$', '#'].map(idx);
+      ? ['=', '+', '*', '%', '&', '$', '#', '@'].map(idx)
+      : ['=', '~', '*', '&', '%', '$', '#', '@'].map(idx);
 
   const sparkleRamp = ['*', '+', '^', '!', '%', '#'].map(idx);
 

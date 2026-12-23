@@ -221,7 +221,7 @@ export default function App() {
 
   return (
     <div
-      className="fixed inset-0 w-screen h-screen overflow-hidden"
+      className="fixed inset-0 w-screen h-[100dvh] overflow-hidden overscroll-none"
       style={{ backgroundColor: isLight ? '#ece7da' : '#020205' }}
     >
       {/* Full-bleed WebGL2 ASCII symbol stage */}
@@ -238,10 +238,17 @@ export default function App() {
         onNotePlay={handleNotePlay}
       />
 
-      {/* Top-left: whisper-quiet single-line species selector */}
+      {/* Top-left: whisper-quiet single-line scrollable species selector */}
       <nav
         aria-label="Flowers"
-        className="fixed top-4 left-4 right-28 z-20 flex items-center gap-4 overflow-x-auto no-scrollbar font-mono text-[11px] tracking-wider uppercase"
+        className="fixed z-20 flex items-center gap-3.5 sm:gap-4 overflow-x-auto no-scrollbar font-mono text-[11px] tracking-wider uppercase pr-6"
+        style={{
+          top: 'max(0.75rem, env(safe-area-inset-top))',
+          left: 'max(1rem, env(safe-area-inset-left))',
+          right: 'calc(max(1rem, env(safe-area-inset-right)) + 6.25rem)',
+          WebkitMaskImage: 'linear-gradient(to right, #000 84%, transparent 100%)',
+          maskImage: 'linear-gradient(to right, #000 84%, transparent 100%)',
+        }}
       >
         {SPECIES_LIST.map((sp) => {
           const active = sp.id === species;
@@ -249,14 +256,14 @@ export default function App() {
             <button
               key={sp.id}
               onClick={() => handleSelectSpecies(sp.id)}
-              className={`relative py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`relative min-h-[40px] sm:min-h-[30px] flex items-center py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 active ? fg : `${fgMuted} ${fgHover}`
               }`}
             >
               {SHORT_NAMES[sp.id]}
               {active && (
                 <span
-                  className="absolute left-0 right-0 bottom-0 h-px"
+                  className="absolute left-0 right-0 bottom-1.5 sm:bottom-0 h-px"
                   style={{ backgroundColor: palette.accent }}
                 />
               )}
@@ -265,8 +272,14 @@ export default function App() {
         })}
       </nav>
 
-      {/* Top-right: minimal Play + Controls icons */}
-      <div className="fixed top-3.5 right-4 z-30 flex items-center gap-1.5">
+      {/* Top-right: thumb-friendly Play + Controls icons */}
+      <div
+        className="fixed z-30 flex items-center gap-2 sm:gap-1.5"
+        style={{
+          top: 'max(0.75rem, env(safe-area-inset-top))',
+          right: 'max(1rem, env(safe-area-inset-right))',
+        }}
+      >
         <button
           onClick={() => {
             audioEngine.unlock();
@@ -274,14 +287,14 @@ export default function App() {
           }}
           aria-label={isPlaying ? 'Stop melody' : 'Play melody'}
           title={isPlaying ? 'Stop (Space)' : 'Play (Space)'}
-          className={`w-8 h-8 flex items-center justify-center rounded-md border backdrop-blur-md transition-colors cursor-pointer ${
+          className={`w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg sm:rounded-md border backdrop-blur-md transition-colors cursor-pointer ${
             isPlaying ? chipOn : `${panelBg} ${fgMuted} ${fgHover}`
           }`}
         >
           {isPlaying ? (
-            <Square className="w-3 h-3 fill-current" />
+            <Square className="w-3.5 h-3.5 sm:w-3 sm:h-3 fill-current" />
           ) : (
-            <Play className="w-3 h-3 fill-current translate-x-[0.5px]" />
+            <Play className="w-3.5 h-3.5 sm:w-3 sm:h-3 fill-current translate-x-[0.5px]" />
           )}
         </button>
 
@@ -289,31 +302,40 @@ export default function App() {
           onClick={() => setMenuOpen((o) => !o)}
           aria-label="Toggle controls"
           title="Controls"
-          className={`w-8 h-8 flex items-center justify-center rounded-md border backdrop-blur-md transition-colors cursor-pointer ${
+          className={`w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg sm:rounded-md border backdrop-blur-md transition-colors cursor-pointer ${
             menuOpen ? chipOn : `${panelBg} ${fgMuted} ${fgHover}`
           }`}
         >
           {menuOpen ? (
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           ) : (
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SlidersHorizontal className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           )}
         </button>
       </div>
 
-      {/* Collapsible compact control drawer (hidden by default) */}
+      {/* Tap-outside backdrop on mobile when controls sheet is open */}
+      {menuOpen && (
+        <button
+          aria-label="Close controls"
+          onClick={() => setMenuOpen(false)}
+          className="fixed inset-0 z-20 sm:hidden bg-black/35 backdrop-blur-[1px] cursor-default"
+        />
+      )}
+
+      {/* Collapsible compact control drawer (bottom sheet on mobile, popover on desktop) */}
       {menuOpen && (
         <aside
-          className={`fixed top-14 right-4 z-30 w-64 p-4 rounded-lg border backdrop-blur-xl font-mono text-[11px] space-y-4 ${panelBg} ${fg}`}
+          className={`fixed z-30 inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-auto sm:inset-x-auto sm:top-14 sm:right-4 sm:w-64 p-5 sm:p-4 rounded-xl sm:rounded-lg border backdrop-blur-xl font-mono text-xs sm:text-[11px] space-y-4 max-h-[75dvh] overflow-y-auto ${panelBg} ${fg}`}
           style={{
             ['--slider-thumb' as string]: isLight ? '#1c1816' : '#f2eee7',
             ['--slider-ring' as string]: isLight ? '#f4f0e7' : '#08090d',
           }}
         >
           {/* Palette */}
-          <div className="space-y-1.5">
-            <div className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Palette</div>
-            <div className="flex items-center gap-2">
+          <div className="space-y-2 sm:space-y-1.5">
+            <div className={`uppercase tracking-widest text-[10px] sm:text-[9px] ${fgMuted}`}>Palette</div>
+            <div className="flex items-center gap-3 sm:gap-2 flex-wrap">
               {PALETTE_LIST.map((p) => {
                 const active = p.id === paletteId;
                 return (
@@ -322,7 +344,7 @@ export default function App() {
                     onClick={() => setPaletteId(p.id)}
                     title={p.name}
                     aria-label={p.name}
-                    className={`w-6 h-6 rounded-full border transition-transform cursor-pointer ${
+                    className={`w-8 h-8 sm:w-6 sm:h-6 rounded-full border transition-transform cursor-pointer ${
                       active ? 'scale-110 ring-1 ring-offset-1' : 'opacity-70 hover:opacity-100'
                     }`}
                     style={{
@@ -336,9 +358,9 @@ export default function App() {
           </div>
 
           {/* Charset */}
-          <div className="space-y-1.5">
-            <div className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Symbols</div>
-            <div className="grid grid-cols-2 gap-1.5">
+          <div className="space-y-2 sm:space-y-1.5">
+            <div className={`uppercase tracking-widest text-[10px] sm:text-[9px] ${fgMuted}`}>Symbols</div>
+            <div className="grid grid-cols-2 gap-2 sm:gap-1.5">
               {(
                 [
                   { id: 'symbols', label: '~!@#$%' },
@@ -348,7 +370,7 @@ export default function App() {
                 <button
                   key={opt.id}
                   onClick={() => setSymbolSet(opt.id)}
-                  className={`py-1 rounded border transition-colors cursor-pointer ${
+                  className={`py-2.5 sm:py-1 rounded-md sm:rounded border transition-colors cursor-pointer ${
                     symbolSet === opt.id ? chipOn : chipOff
                   }`}
                 >
@@ -359,14 +381,14 @@ export default function App() {
           </div>
 
           {/* Density */}
-          <div className="space-y-1.5">
-            <div className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Grid</div>
-            <div className="grid grid-cols-3 gap-1.5">
+          <div className="space-y-2 sm:space-y-1.5">
+            <div className={`uppercase tracking-widest text-[10px] sm:text-[9px] ${fgMuted}`}>Grid</div>
+            <div className="grid grid-cols-3 gap-2 sm:gap-1.5">
               {(['low', 'medium', 'high'] as const).map((lvl) => (
                 <button
                   key={lvl}
                   onClick={() => setDensity(lvl)}
-                  className={`py-1 rounded border capitalize transition-colors cursor-pointer ${
+                  className={`py-2.5 sm:py-1 rounded-md sm:rounded border capitalize transition-colors cursor-pointer ${
                     density === lvl ? chipOn : chipOff
                   }`}
                 >
@@ -377,10 +399,10 @@ export default function App() {
           </div>
 
           {/* Sliders */}
-          <div className="space-y-2.5">
-            <label className="block space-y-1.5">
+          <div className="space-y-4 sm:space-y-2.5">
+            <label className="block space-y-2.5 sm:space-y-1.5">
               <div className="flex justify-between">
-                <span className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Tempo</span>
+                <span className={`uppercase tracking-widest text-[10px] sm:text-[9px] ${fgMuted}`}>Tempo</span>
                 <span className="tabular-nums opacity-75">{bpm}</span>
               </div>
               <input
@@ -393,9 +415,9 @@ export default function App() {
               />
             </label>
 
-            <label className="block space-y-1.5">
+            <label className="block space-y-2.5 sm:space-y-1.5">
               <div className="flex justify-between">
-                <span className={`uppercase tracking-widest text-[9px] ${fgMuted}`}>Reverb</span>
+                <span className={`uppercase tracking-widest text-[10px] sm:text-[9px] ${fgMuted}`}>Reverb</span>
                 <span className="tabular-nums opacity-75">{Math.round(reverb * 100)}%</span>
               </div>
               <input
@@ -411,10 +433,10 @@ export default function App() {
           </div>
 
           {/* Toggles */}
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-2 sm:gap-1.5">
             <button
               onClick={() => setHoverPlay((h) => !h)}
-              className={`py-1 rounded border transition-colors cursor-pointer ${
+              className={`py-2.5 sm:py-1 rounded-md sm:rounded border transition-colors cursor-pointer ${
                 hoverPlay ? chipOn : chipOff
               }`}
             >
@@ -422,7 +444,7 @@ export default function App() {
             </button>
             <button
               onClick={() => setShowReticle((r) => !r)}
-              className={`py-1 rounded border transition-colors cursor-pointer ${
+              className={`py-2.5 sm:py-1 rounded-md sm:rounded border transition-colors cursor-pointer ${
                 showReticle ? chipOn : chipOff
               }`}
             >
@@ -430,7 +452,7 @@ export default function App() {
             </button>
             <button
               onClick={() => setAutoOrbit((o) => !o)}
-              className={`py-1 rounded border transition-colors cursor-pointer ${
+              className={`py-2.5 sm:py-1 rounded-md sm:rounded border transition-colors cursor-pointer ${
                 autoOrbit ? chipOn : chipOff
               }`}
             >
@@ -439,29 +461,29 @@ export default function App() {
           </div>
 
           {/* Quick actions */}
-          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-current/10">
+          <div className="grid grid-cols-3 gap-2 sm:gap-1.5 pt-2 sm:pt-1 border-t border-current/10">
             <button
               onClick={() => setSeed(randomSeed())}
-              className={`py-1.5 flex items-center justify-center gap-1 rounded border transition-colors cursor-pointer ${chipOff}`}
+              className={`py-2.5 sm:py-1.5 flex items-center justify-center gap-1 rounded-md sm:rounded border transition-colors cursor-pointer ${chipOff}`}
               title="New seed (R)"
             >
-              <Shuffle className="w-3 h-3" />
+              <Shuffle className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
               <span>Seed</span>
             </button>
             <button
               onClick={() => stageRef.current?.replayGrowth()}
-              className={`py-1.5 flex items-center justify-center gap-1 rounded border transition-colors cursor-pointer ${chipOff}`}
+              className={`py-2.5 sm:py-1.5 flex items-center justify-center gap-1 rounded-md sm:rounded border transition-colors cursor-pointer ${chipOff}`}
               title="Replay growth"
             >
-              <RotateCcw className="w-3 h-3" />
+              <RotateCcw className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
               <span>Grow</span>
             </button>
             <button
               onClick={() => stageRef.current?.exportPNG()}
-              className={`py-1.5 flex items-center justify-center gap-1 rounded border transition-colors cursor-pointer ${chipOff}`}
+              className={`py-2.5 sm:py-1.5 flex items-center justify-center gap-1 rounded-md sm:rounded border transition-colors cursor-pointer ${chipOff}`}
               title="Save PNG"
             >
-              <Download className="w-3 h-3" />
+              <Download className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
               <span>PNG</span>
             </button>
           </div>
@@ -470,14 +492,18 @@ export default function App() {
 
       {/* Bottom-left: whisper-quiet specimen tag */}
       <div
-        className={`fixed bottom-4 left-4 z-20 pointer-events-none font-mono text-[10px] tracking-widest uppercase flex items-center gap-2 ${fgMuted}`}
+        className={`fixed z-20 pointer-events-none font-mono text-[10px] tracking-widest uppercase flex items-center gap-2 ${fgMuted}`}
+        style={{
+          bottom: 'max(1rem, env(safe-area-inset-bottom))',
+          left: 'max(1rem, env(safe-area-inset-left))',
+        }}
       >
         <span>{speciesCfg.latin}</span>
         <span>·</span>
         <span className="tabular-nums">{formatSeed(seed)}</span>
       </div>
 
-      {/* Bottom-right: minimal 4-bar audio toggle */}
+      {/* Bottom-right: thumb-friendly 4-bar audio toggle */}
       <button
         onClick={() => {
           audioEngine.unlock();
@@ -485,9 +511,13 @@ export default function App() {
         }}
         aria-label={muted ? 'Unmute audio' : 'Mute audio'}
         title={muted ? 'Unmute' : 'Mute'}
-        className={`fixed bottom-3.5 right-4 z-20 h-7 px-2 flex items-end justify-center gap-[2.5px] pb-1.5 rounded-md transition-opacity cursor-pointer ${
+        className={`fixed z-20 h-10 w-10 sm:h-7 sm:w-auto sm:px-2 flex items-end justify-center gap-[2.5px] pb-3 sm:pb-1.5 rounded-md transition-opacity cursor-pointer ${
           muted ? 'opacity-30 hover:opacity-65' : 'opacity-65 hover:opacity-100'
         }`}
+        style={{
+          bottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+          right: 'max(0.75rem, env(safe-area-inset-right))',
+        }}
       >
         {[0, 1, 2, 3].map((idx) => {
           const baseH = muted ? 3 : isPlaying ? 5 + ((idx * 5 + notePulse) % 10) : 5 + ((idx * 3) % 7);

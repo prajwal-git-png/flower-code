@@ -571,8 +571,8 @@ class PointBuilder {
           : [0.94, 0.1 + 0.12 * av, 0.0, fresnel * 0.36];
 
         const tDir = vNorm(du);
-        const alpha = isEdge ? 1.0 : 0.5 + 0.46 * (0.3 + 0.7 * u);
-        const pSize = isEdge ? 1.08 : 0.96 + 0.14 * (1 - av);
+        const alpha = isEdge ? 1.0 : 0.88 + 0.12 * u;
+        const pSize = isEdge ? 1.82 : 1.58 + 0.16 * (1 - av);
 
         this.push(
           p.x,
@@ -692,8 +692,8 @@ class PointBuilder {
         const sssBack = Math.max(0, -rawDot);
         const hemi = 0.5 + 0.5 * n.y;
 
-        const isTopLip = u >= 0.89;
-        const isSideEdge = av >= 0.9 && u > 0.2;
+        const isTopLip = u >= 0.85;
+        const isSideEdge = av >= 0.88 && u > 0.16;
         const isMicroVein =
           !isTopLip &&
           !isSideEdge &&
@@ -756,8 +756,8 @@ class PointBuilder {
 
         // Tangent follows top lip along rim, delicate vertical veins across belly
         const tDir = isTopLip ? vNorm(dv) : vNorm(du);
-        const alpha = isDewdrop || isTopLip ? 1.0 : isSideEdge ? 0.94 : 0.48 + 0.46 * Math.pow(u, 1.1);
-        const pSize = isDewdrop ? 1.32 : isTopLip ? 1.14 : isSideEdge ? 0.98 : 0.94 + 0.12 * u;
+        const alpha = isDewdrop || isTopLip ? 1.0 : isSideEdge ? 0.98 : 0.9 + 0.1 * u;
+        const pSize = isDewdrop ? 1.95 : isTopLip ? 1.9 : isSideEdge ? 1.72 : 1.64 + 0.16 * u;
 
         this.push(
           p.x,
@@ -966,13 +966,13 @@ export function buildFlower3D(
       b.addLeaf({ x: 0, y: 0.48, z: 0 }, yaw, -0.22, 0.95, 0.24, 0.62, 0.06, pal.stem, 0.32, sId, rng);
     }
 
-    // High-centered spiral Garden Rose: 40 detailed cylindrical-wrapped petals across 5 whorls
+    // Lush, tightly-packed spiral Garden Rose: 40 thick overlapping petals with zero gaps
     const tiers = [
-      { count: 5, r0: 0.035, r1: 0.15, arc: 2.45, h: 0.64, y: 0.58, flare: 0.03, roll: 0.015, pinch: 0.02, swirl: 0.78, f0: 0.02, f1: 0.18, uS: 11, vS: 8 },
-      { count: 6, r0: 0.09, r1: 0.28, arc: 2.08, h: 0.74, y: 0.55, flare: 0.11, roll: 0.05, pinch: 0.05, swirl: 0.56, f0: 0.2, f1: 0.38, uS: 12, vS: 9 },
-      { count: 8, r0: 0.16, r1: 0.46, arc: 1.76, h: 0.83, y: 0.51, flare: 0.24, roll: 0.11, pinch: 0.11, swirl: 0.36, f0: 0.4, f1: 0.6, uS: 14, vS: 10 },
-      { count: 10, r0: 0.24, r1: 0.66, arc: 1.50, h: 0.88, y: 0.47, flare: 0.44, roll: 0.19, pinch: 0.17, swirl: 0.20, f0: 0.62, f1: 0.82, uS: 15, vS: 11 },
-      { count: 11, r0: 0.32, r1: 0.88, arc: 1.32, h: 0.82, y: 0.44, flare: 0.64, roll: 0.28, pinch: 0.22, swirl: 0.10, f0: 0.84, f1: 1.0, uS: 15, vS: 11 },
+      { count: 5, r0: 0.03, r1: 0.14, arc: 2.65, h: 0.62, y: 0.56, flare: 0.03, roll: 0.02, pinch: 0.02, swirl: 0.82, f0: 0.02, f1: 0.18, uS: 20, vS: 14 },
+      { count: 7, r0: 0.08, r1: 0.27, arc: 2.28, h: 0.72, y: 0.53, flare: 0.12, roll: 0.06, pinch: 0.06, swirl: 0.58, f0: 0.2, f1: 0.4, uS: 22, vS: 15 },
+      { count: 8, r0: 0.15, r1: 0.44, arc: 1.96, h: 0.81, y: 0.50, flare: 0.26, roll: 0.12, pinch: 0.12, swirl: 0.36, f0: 0.42, f1: 0.62, uS: 24, vS: 16 },
+      { count: 10, r0: 0.22, r1: 0.62, arc: 1.68, h: 0.85, y: 0.47, flare: 0.44, roll: 0.2, pinch: 0.17, swirl: 0.2, f0: 0.64, f1: 0.84, uS: 24, vS: 17 },
+      { count: 10, r0: 0.29, r1: 0.82, arc: 1.52, h: 0.8, y: 0.45, flare: 0.62, roll: 0.28, pinch: 0.22, swirl: 0.1, f0: 0.86, f1: 1.0, uS: 26, vS: 18 },
     ];
 
     let pCounter = 0;

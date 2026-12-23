@@ -142,11 +142,14 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
       },
       resetCamera: () => {
         const fl = flowerRef.current;
+        const glC = glCanvasRef.current;
         if (!fl) return;
+        const aspect = glC ? glC.clientWidth / Math.max(1, glC.clientHeight) : 1;
+        const portraitBoost = aspect < 0.85 ? Math.min(1.58, 0.92 / Math.max(0.46, aspect)) : 1;
         const c = camRef.current;
         c.targetYaw = fl.camHome.yaw;
         c.targetPitch = fl.camHome.pitch;
-        c.targetDist = fl.camHome.dist;
+        c.targetDist = fl.camHome.dist * portraitBoost;
         c.idleTimer = 0;
       },
       exportPNG: () => {
@@ -169,10 +172,14 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
       animPosRef.current = new Float32Array(flower.count * 3);
       animYouthRef.current = new Float32Array(flower.count);
 
+      const glC = glCanvasRef.current;
+      const aspect = glC ? glC.clientWidth / Math.max(1, glC.clientHeight) : window.innerWidth / Math.max(1, window.innerHeight);
+      const portraitBoost = aspect < 0.85 ? Math.min(1.58, 0.92 / Math.max(0.46, aspect)) : 1;
+
       camRef.current = createCamera(
         flower.camHome.yaw,
         flower.camHome.pitch,
-        flower.camHome.dist,
+        flower.camHome.dist * portraitBoost,
         flower.camHome.centerY
       );
       camRef.current.autoOrbit = propsRef.current.autoOrbit;
@@ -234,6 +241,13 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         uiCanvas.width = Math.floor(w * dpr);
         uiCanvas.height = Math.floor(h * dpr);
+        // Adapt camera framing smoothly on phone orientation change
+        const fl = flowerRef.current;
+        if (fl) {
+          const aspect = w / Math.max(1, h);
+          const portraitBoost = aspect < 0.85 ? Math.min(1.58, 0.92 / Math.max(0.46, aspect)) : 1;
+          camRef.current.homeDist = fl.camHome.dist * portraitBoost;
+        }
       };
       resize();
       window.addEventListener('resize', resize);
@@ -373,11 +387,26 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
         return bestId;
       };
 
+      const activePointers = new Map<number, { x: number; y: number }>();
+      let lastPinchDist = 0;
+      let isTouchDevice = false;
+
       const onPointerDown = (e: PointerEvent) => {
         audioEngine.unlock();
+        isTouchDevice = e.pointerType === 'touch';
         const rect = glCanvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
+        activePointers.set(e.pointerId, { x, y });
+
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          pointerRef.current.orbiting = false;
+          glCanvas.setPointerCapture(e.pointerId);
+          return;
+        }
+
         const isOrbit = e.button === 2 || e.shiftKey;
         pointerRef.current.down = true;
         pointerRef.current.button = e.button;
@@ -398,9 +427,25 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
         const rect = glCanvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
+
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x, y });
+        }
+
+        // Smooth two-finger pinch-to-zoom on mobile/tablets
+        if (activePointers.size >= 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          if (lastPinchDist > 8) {
+            zoomCamera(camRef.current, (lastPinchDist - dist) * 3.8);
+          }
+          lastPinchDist = dist;
+          return;
+        }
+
         const dx = x - pointerRef.current.lastX;
         const dy = y - pointerRef.current.lastY;
-        pointerRef.current.active = true;
+        pointerRef.current.active = !isTouchDevice;
         pointerRef.current.x = x;
         pointerRef.current.y = y;
         pointerRef.current.lastX = x;
@@ -428,8 +473,8 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
               }
             }
           }
-        } else {
-          // Gentle hover brush wake
+        } else if (!isTouchDevice) {
+          // Gentle hover brush wake (desktop pointer only)
           const near = findNearestPart(e.clientX, e.clientY);
           if (near >= 0) {
             impulsePart(physics, near, dx * 0.014, -dy * 0.014, 0, 0.45);
@@ -448,8 +493,16 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
         }
       };
 
-      const onPointerUp = (e: PointerEvent) => {
-        const wasClick = pointerRef.current.dragDist < 8 && pointerRef.current.button === 0;
+      const finishPointer = (e: PointerEvent, allowTap: boolean) => {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) {
+          lastPinchDist = 0;
+        }
+        const wasClick =
+          allowTap &&
+          activePointers.size === 0 &&
+          pointerRef.current.dragDist < 10 &&
+          pointerRef.current.button === 0;
         const flower = flowerRef.current;
         const physics = physicsRef.current;
         if (wasClick && flower && physics) {
@@ -469,12 +522,17 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
             pokeFlower(physics, flower, 0.65);
           }
         }
-        pointerRef.current.down = false;
-        pointerRef.current.orbiting = false;
+        if (activePointers.size === 0) {
+          pointerRef.current.down = false;
+          pointerRef.current.orbiting = false;
+        }
         if (glCanvas.hasPointerCapture(e.pointerId)) {
           glCanvas.releasePointerCapture(e.pointerId);
         }
       };
+
+      const onPointerUp = (e: PointerEvent) => finishPointer(e, true);
+      const onPointerCancel = (e: PointerEvent) => finishPointer(e, false);
 
       const onPointerLeave = () => {
         pointerRef.current.active = false;
@@ -491,6 +549,7 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
       glCanvas.addEventListener('pointerdown', onPointerDown);
       glCanvas.addEventListener('pointermove', onPointerMove);
       glCanvas.addEventListener('pointerup', onPointerUp);
+      glCanvas.addEventListener('pointercancel', onPointerCancel);
       glCanvas.addEventListener('pointerleave', onPointerLeave);
       glCanvas.addEventListener('wheel', onWheel, { passive: false });
       glCanvas.addEventListener('contextmenu', onContextMenu);
@@ -503,6 +562,7 @@ export const AsciiFlowerStage = forwardRef<AsciiFlowerStageHandle, AsciiFlowerSt
         glCanvas.removeEventListener('pointerdown', onPointerDown);
         glCanvas.removeEventListener('pointermove', onPointerMove);
         glCanvas.removeEventListener('pointerup', onPointerUp);
+        glCanvas.removeEventListener('pointercancel', onPointerCancel);
         glCanvas.removeEventListener('pointerleave', onPointerLeave);
         glCanvas.removeEventListener('wheel', onWheel);
         glCanvas.removeEventListener('contextmenu', onContextMenu);

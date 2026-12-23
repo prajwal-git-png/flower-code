@@ -199,7 +199,7 @@ void main() {
   float dz = max(0.0, vDepth - front);
   float occ = exp(-dz * uDepthK);
 
-  float kernel = exp(-r2 * 18.0) * 0.56;
+  float kernel = exp(-r2 * 9.5) * 0.22;
   float w = kernel * vColor.a * vFade * occ;
 
   // Brighten softly during bloom unfurl or note ripple flash
@@ -303,12 +303,12 @@ void main() {
   float depth = uUseFloat > 0.5 ? rawDepth : rawDepth * 18.0;
 
   float lum = dot(field.rgb, vec3(0.299, 0.587, 0.114));
-  if (lum < 0.01) {
+  if (lum < 0.0025) {
     fragColor = vec4(0.0);
     return;
   }
 
-  float lvl = clamp(pow(1.0 - exp(-lum * 0.44), 0.92), 0.0, 1.0);
+  float lvl = clamp(pow(1.0 - exp(-lum * 0.24), 0.86), 0.06, 1.0);
   float youth = clamp(field.a / max(0.05, grain.w), 0.0, 1.6);
 
   // True front-edge step detection: highlights petal rims overlapping back petals OR void
@@ -392,28 +392,25 @@ void main() {
     if (litLvl > 0.88 && r > 0.97) {
       gIdx = uSparkleRamp[int(mod(r * 13.0, float(uSparkleLen)))];
     }
-    if (litLvl < 0.06 && rSlow > 0.6) {
-      gIdx = uStrokeUnder;
-    }
   }
 
   float sdf = sampleAtlas(gIdx, localUv);
-  float aa = max(0.036, fwidth(sdf) * 0.68);
-  float mask = smoothstep(0.5 - aa, 0.5 + aa, sdf);
+  float aa = max(0.036, fwidth(sdf) * 0.65);
+  float mask = smoothstep(0.42 - aa, 0.42 + aa, sdf);
 
   // Perceptual saturation boost preserves electric jewel-toned botanical hues
   vec3 tint = field.rgb / max(1e-4, lum);
   float tLum = dot(tint, vec3(0.299, 0.587, 0.114));
-  tint = max(vec3(0.0), mix(vec3(tLum), tint, 1.42));
+  tint = max(vec3(0.0), mix(vec3(tLum), tint, 1.44));
 
   // Shift deep cast shadows subtly cooler for painterly 3D depth separation
-  vec3 coolTint = tint * vec3(0.74, 0.68, 1.18);
+  vec3 coolTint = tint * vec3(0.76, 0.66, 1.12);
   tint = mix(coolTint, tint, smoothstep(0.18, 0.92, depthShade));
 
-  float edgeBoost = (wRim > 0.54 || isSilhouette) ? 0.34 : 0.0;
-  vec3 inkColor = tint * (0.24 + 1.82 * pow(litLvl, 1.08) + edgeBoost + youth * 0.68) * mix(0.42, 1.08, depthShade);
+  float edgeBoost = (wRim > 0.54 || isSilhouette) ? 0.38 : 0.0;
+  vec3 inkColor = tint * (0.28 + 1.88 * pow(litLvl, 1.04) + edgeBoost + youth * 0.65) * mix(0.46, 1.08, depthShade);
   if (uIsLight > 0.5) {
-    inkColor = tint * (0.22 + 0.92 * litLvl) * mix(0.55, 1.0, depthShade);
+    inkColor = tint * (0.24 + 0.92 * litLvl) * mix(0.55, 1.0, depthShade);
   }
 
   fragColor = vec4(inkColor * mask, mask);
@@ -837,12 +834,14 @@ export class WebGLAsciiRenderer {
   }
 
   private computeGrid(): void {
-    const targetRows =
+    const baseRows =
       this.options.density === 'low' ? 88 : this.options.density === 'high' ? 148 : 120;
     const aspect = this.width / Math.max(1, this.height);
+    const isPortrait = aspect < 0.78;
+    const targetRows = isPortrait ? Math.round(baseRows * 0.88) : baseRows;
     // Monospace character height : width ratio (~1.52) so cells read like crisp CLI text
     this.gridRows = targetRows;
-    this.gridCols = Math.max(54, Math.round(targetRows * aspect * 1.52));
+    this.gridCols = Math.max(isPortrait ? 58 : 54, Math.round(targetRows * aspect * 1.52));
   }
 
   setOptions(next: Partial<RendererOptions>): void {
@@ -918,7 +917,7 @@ export class WebGLAsciiRenderer {
 
     const sw = this.mrtFbo.w;
     const sh = this.mrtFbo.h;
-    const pointScale = 0.048;
+    const pointScale = 0.066;
     const useFloatF = this.useFloat ? 1.0 : 0.0;
 
     gl.bindVertexArray(this.pointVao);
@@ -959,7 +958,7 @@ export class WebGLAsciiRenderer {
     gl.uniform2f(gl.getUniformLocation(this.ptProg!, 'uViewport'), sw, sh);
     gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uPointScale'), pointScale);
     gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uUseFloat'), useFloatF);
-    gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uDepthK'), 6.8);
+    gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uDepthK'), 3.4);
     gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uTime'), time);
     gl.uniform1f(gl.getUniformLocation(this.ptProg!, 'uMirrorY'), flower.mirrorY);
     gl.activeTexture(gl.TEXTURE0);
